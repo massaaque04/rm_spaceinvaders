@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        #quadro {
+            border: 2px solid #000;
+            background: rgb(0, 0, 0);
+            display: block;
+            margin: 0 auto;
+        }
+    </style>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.slim.js"
+        integrity="sha256-UgvvN8vBkgO0luPSUl2s8TIlOSYRoGFAX4jlCIm9Adc=" crossorigin="anonymous"></script>
+</head>
+
+<body>
+    <canvas id="quadro" width="1000" height="600"></canvas>
+
+    <script>
+        $().ready(function () {
+            var canvas = $("#quadro")[0];
+            var ctx = canvas.getContext("2d");
+
+            var start = false;
+            var gameover = false;
+            var score = 0;
+
+            // Jogador
+            var p1 = {
+                vx: 0,
+                x: canvas.width / 2 - 60,
+                y: 550,
+                l: 120,
+                a: 10,
+                cor: "white",
+                atualiza: function () { this.x += this.vx; },
+                desenharObjeto: function () {
+                    ctx.fillStyle = this.cor;
+                    ctx.fillRect(this.x, this.y, this.l, this.a);
+                }
+            };
+
+            // Tiros do jogador
+            var tiros = [];
+
+            function criarTiro() {
+                tiros.push({
+                    x: p1.x + p1.l / 2 - 2,
+                    y: p1.y - 10,
+                    l: 4,
+                    a: 10,
+                    cor: "yellow",
+                    ativo: true,
+                    atualiza: function () { this.y -= 6; if (this.y < 0) this.ativo = false; },
+                    desenhar: function () {
+                        ctx.fillStyle = this.cor;
+                        ctx.fillRect(this.x, this.y, this.l, this.a);
+                    }
+                });
+            }
+
+            // Inimigos (blocos móveis)
+            var blocos = [];
+            var linhas = 4;
+            var colunas = 10;
+            var larguraBloco = 80;
+            var alturaBloco = 20;
+            var espacamento = 10;
+            var margemTopo = 50;
+            var direcao = 1;
+            var velocidade = 1.5;
+
+            function criarBlocos() {
+                blocos = [];
+                for (var l = 0; l < linhas; l++) {
+                    for (var c = 0; c < colunas; c++) {
+                        var bloco = {
+                            x: c * (larguraBloco + espacamento) + 50,
+                            y: l * (alturaBloco + espacamento) + margemTopo,
+                            l: larguraBloco,
+                            a: alturaBloco,
+                            cor: "red",
+                            ativo: true
+                        };
+                        blocos.push(bloco);
+                    }
+                }
+            }
+
+            criarBlocos();
+
+            function atualizarBlocos() {
+                var mudar = false;
+                blocos.forEach(b => {
+                    if (!b.ativo) return;
+                    b.x += direcao * velocidade;
+                    if (b.x < 0 || b.x + b.l > canvas.width) mudar = true;
+                });
+                if (mudar) {
+                    direcao *= -1;
+                    blocos.forEach(b => { if (b.ativo) b.y += 25; });
+                }
+            }
+
+            function desenharBlocos() {
+                blocos.forEach(b => {
+                    if (b.ativo) {
+                        ctx.fillStyle = b.cor;
+                        ctx.fillRect(b.x, b.y, b.l, b.a);
+                    }
+                });
+            }
+
+            function detectarColisoes() {
+                // Tiro acerta inimigo
+                tiros.forEach(t => {
+                    blocos.forEach(b => {
+                        if (b.ativo && t.ativo &&
+                            t.x < b.x + b.l &&
+                            t.x + t.l > b.x &&
+                            t.y < b.y + b.a &&
+                            t.y + t.a > b.y) {
+                            b.ativo = false;
+                            t.ativo = false;
+                            score += 10;
+                        }
+                    });
+                });
+
+                // Inimigo toca o jogador
+                blocos.forEach(b => {
+                    if (b.ativo &&
+                        b.y + b.a >= p1.y &&
+                        b.x < p1.x + p1.l &&
+                        b.x + b.l > p1.x) {
+                        gameover = true;
+                        start = false;
+                    }
+                });
+            }
+
+            function apagarTela() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+
+            function desenharGameOver() {
+                ctx.fillStyle = "red";
+                ctx.font = "bold 60px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2);
+                ctx.font = "20px Arial";
+                ctx.fillText("Pressione ESPAÇO para reiniciar", canvas.width / 2, canvas.height / 2 + 50);
+            }
+
+            // Loop principal
+            function desenharTela() {
+                apagarTela();
+
+                if (gameover) {
+                    desenharGameOver();
+                    return;
+                }
+
+                if (start) {
+                    p1.atualiza();
+                    atualizarBlocos();
+                    tiros.forEach(t => t.atualiza());
+                    detectarColisoes();
+                    tiros = tiros.filter(t => t.ativo);
+                }
+
+                // Desenho
+                p1.desenharObjeto();
+                desenharBlocos();
+                tiros.forEach(t => t.desenhar());
+
+                ctx.fillStyle = "white";
+                ctx.font = "20px Arial";
+                ctx.fillText("Pontos: " + score, 80, 25);
+
+                requestAnimationFrame(desenharTela);
+            }
+
+            desenharTela();
+
+            // Controles
+            $(window).keydown(function (event) {
+                if (event.which == 37) p1.vx = -5;
+                if (event.which == 39) p1.vx = 5;
+
+                // Espaço
+                if (event.which == 32) {
+                    if (gameover) reiniciarJogo();
+                    else if (!start) start = true;
+                    else criarTiro();
+                }
+            });
+
+            $(window).keyup(function (event) {
+                if (event.which == 37 || event.which == 39) p1.vx = 0;
+            });
+
+            function reiniciarJogo() {
+                gameover = false;
+                start = false;
+                score = 0;
+                criarBlocos();
+                tiros = [];
+                p1.x = canvas.width / 2 - 60;
+                direcao = 1;
+                desenharTela();
+            }
+        });
+    </script>
+</body>
+
+</html>
